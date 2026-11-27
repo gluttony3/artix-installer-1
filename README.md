@@ -4,6 +4,16 @@
 
 A simple installer for Artix Linux. Supports OpenRC and dinit.
 
+Supports both UEFI and legacy BIOS (MBR) boots. The boot mode is detected
+automatically from `/sys/firmware/efi`:
+
+* **UEFI**: GPT partition table with a 550M EFI system partition mounted
+  at `/boot`, GRUB installed with `--target=x86_64-efi`.
+* **Legacy BIOS**: MBR (dos) partition table with a 550M boot partition
+  mounted at `/boot`. The 1 MiB gap before the first partition is used by
+  GRUB to embed its `core.img`, and the boot code is written to the MBR
+  with `--target=i386-pc`.
+
 ## Usage
 
 1. Boot into the Artix live disk (the login and password are both `artix`).
@@ -17,9 +27,8 @@ In Connman, use: `agent on`, `scan wifi`, `services`, `connect wifi_NAME`, `quit
 
 3. Acquire the install scripts:
 ```
-curl -OL https://github.com/Zaechus/artix-installer/archive/v2.2.0.tar.gz
-tar xzf v2.2.0.tar.gz
-cd artix-installer-2.2.0
+git clone https://github.com/gluttony3/artix-installer-1.git
+cd artix-installer-1
 ```
 4. Run `./install.sh`.
 5. When everything finishes, `poweroff`, remove the installation media, and boot into Artix. Post-installation networking is done with Connman.

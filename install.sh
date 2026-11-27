@@ -48,7 +48,12 @@ esac
 sudo loadkeys "$MY_KEYMAP"
 
 # Check boot mode
-[ ! -d /sys/firmware/efi ] && printf "Not booted in UEFI mode. Aborting..." && exit 1
+if [ -d /sys/firmware/efi ]; then
+	BOOT_MODE="uefi"
+else
+	BOOT_MODE="bios"
+	printf "Not booted in UEFI mode. Continuing in Legacy BIOS mode.\n"
+fi
 
 # Choose MY_INIT
 until [ "$MY_INIT" = "openrc" ] || [ "$MY_INIT" = "dinit" ]; do
@@ -118,12 +123,13 @@ printf "\nDone with configuration. Installing...\n\n"
 # Install
 sudo MY_INIT="$MY_INIT" MY_DISK="$MY_DISK" PART1="$PART1" PART2="$PART2" \
 	SWAP_SIZE="$SWAP_SIZE" MY_FS="$MY_FS" ENCRYPTED="$ENCRYPTED" MY_ROOT="$MY_ROOT" \
-	CRYPTPASS="$CRYPTPASS" \
+	BOOT_MODE="$BOOT_MODE" CRYPTPASS="$CRYPTPASS" \
 	./src/installer.sh
 
 # Chroot
 sudo cp src/iamchroot.sh /mnt/root/ &&
-	sudo MY_INIT="$MY_INIT" PART2="$PART2" MY_FS="$MY_FS" ENCRYPTED="$ENCRYPTED" \
+	sudo MY_INIT="$MY_INIT" MY_DISK="$MY_DISK" PART2="$PART2" MY_FS="$MY_FS" ENCRYPTED="$ENCRYPTED" \
+		BOOT_MODE="$BOOT_MODE" \
 		REGION_CITY="$REGION_CITY" MY_HOSTNAME="$MY_HOSTNAME" CRYPTPASS="$CRYPTPASS" \
 		ROOT_PASSWORD="$ROOT_PASSWORD" LANGCODE="$LANGCODE" MY_KEYMAP="$MY_KEYMAP" \
 		artix-chroot /mnt sh -ec './root/iamchroot.sh; rm /root/iamchroot.sh; exit' &&

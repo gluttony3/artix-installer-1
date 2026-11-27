@@ -19,12 +19,20 @@
 # You should have received a copy of the GNU General Public License
 # along with artix-installer. If not, see <https://www.gnu.org/licenses/>.
 
-pkgs="base base-devel $MY_INIT elogind-$MY_INIT efibootmgr grub dhcpcd wpa_supplicant connman-$MY_INIT"
+pkgs="base base-devel $MY_INIT elogind-$MY_INIT grub dhcpcd wpa_supplicant connman-$MY_INIT"
+[ "$BOOT_MODE" = "uefi" ] && pkgs="$pkgs efibootmgr"
 [ "$MY_FS" = "btrfs" ] && pkgs="$pkgs btrfs-progs"
 [ "$ENCRYPTED" = "y" ] && pkgs="$pkgs cryptsetup cryptsetup-$MY_INIT"
 
 # Partition disk
-printf "label: gpt\n,550M,U\n,,\n" | sfdisk "$MY_DISK"
+if [ "$BOOT_MODE" = "uefi" ]; then
+	# GPT with an EFI system partition
+	printf "label: gpt\n,550M,U\n,,\n" | sfdisk "$MY_DISK"
+else
+	# MBR (dos) with a 550M boot partition; the gap before the first
+	# partition is used by GRUB to embed its core image
+	printf "label: dos\n,550M,c\n,,\n" | sfdisk "$MY_DISK"
+fi
 
 # Format and mount partitions
 if [ "$ENCRYPTED" = "y" ]; then

@@ -44,8 +44,14 @@ fi
 sed -i "s/^GRUB_CMDLINE_LINUX_DEFAULT.*$/GRUB_CMDLINE_LINUX_DEFAULT=\"$my_params\"/g" /etc/default/grub
 [ "$ENCRYPTED" = "y" ] && sed -i '/GRUB_ENABLE_CRYPTODISK=y/s/^#//g' /etc/default/grub
 
-grub-install --target=x86_64-efi --efi-directory=/boot --recheck
-grub-install --target=x86_64-efi --efi-directory=/boot --removable --recheck
+if [ "$BOOT_MODE" = "uefi" ]; then
+	grub-install --target=x86_64-efi --efi-directory=/boot --recheck
+	grub-install --target=x86_64-efi --efi-directory=/boot --removable --recheck
+else
+	# Legacy BIOS: install the boot code to the MBR of the disk and
+	# embed core.img in the gap before the first partition
+	grub-install --target=i386-pc --recheck "$MY_DISK"
+fi
 grub-mkconfig -o /boot/grub/grub.cfg
 
 # Root user

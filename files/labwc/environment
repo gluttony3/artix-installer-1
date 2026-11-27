@@ -1,0 +1,3 @@
+# THESE ENV VARS CAN'T BE MANAGED BY dinit environment
+XKB_DEFAULT_OPTIONS=compose:caps
+GTK_IM_MODULE=simple

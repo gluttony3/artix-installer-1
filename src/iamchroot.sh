@@ -55,16 +55,19 @@ fi
 grub-mkconfig -o /boot/grub/grub.cfg
 
 # Root user
-yes "$ROOT_PASSWORD" | passwd
+echo "root:$ROOT_PASSWORD" | chpasswd
 
-sed -i '/%wheel ALL=(ALL) ALL/s/^#//g' /etc/sudoers
+# Enable sudo for wheel group
+sed -i 's/^#\s*\(%wheel\s\+ALL=(ALL:ALL)\s\+ALL\)/\1/' /etc/sudoers 2>/dev/null || true
+sed -i 's/^#\s*\(%wheel\s\+ALL=(ALL)\s\+ALL\)/\1/' /etc/sudoers 2>/dev/null || true
 
-# Other stuff you should do
+# Init services
 if [ "$MY_INIT" = "openrc" ]; then
 	sed -i '/rc_need="localmount"/s/^#//g' /etc/conf.d/swap
 	rc-update add connmand default
 elif [ "$MY_INIT" = "dinit" ]; then
-	ln -s /etc/dinit.d/connmand /etc/dinit.d/boot.d/
+	mkdir -p /etc/dinit.d/boot.d
+	ln -sf /etc/dinit.d/connmand /etc/dinit.d/boot.d/
 fi
 
 # Configure mkinitcpio
@@ -76,3 +79,138 @@ else
 fi
 
 mkinitcpio -P
+
+# Setup user account if requested
+if [ "$MY_USERNAME" ]; then
+	getent group seat >/dev/null 2>&1 || groupadd -r seat 2>/dev/null || true
+	useradd -m -G wheel,video,audio,input,storage -s /bin/bash "$MY_USERNAME" 2>/dev/null || true
+	gpasswd -a "$MY_USERNAME" seat 2>/dev/null || true
+	echo "$MY_USERNAME:$USER_PASSWORD" | chpasswd
+fi
+
+# Graphical desktop setup (dinit + turnstile + labwc + noctalia)
+if [ "$INSTALL_DESKTOP" = "y" ] && [ "$MY_USERNAME" ]; then
+	USER_HOME=$(eval echo "~$MY_USERNAME")
+	USER_UID=$(id -u "$MY_USERNAME")
+
+	# Enable passwordless sudo temporarily for yay / AUR building
+	echo "$MY_USERNAME ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/99-installer
+	chmod 440 /etc/sudoers.d/99-installer
+
+	# Free a console for ly in dinit config
+	for cconf in /etc/dinit.d/config/console.conf /etc/dinit.c/config/console.conf; do
+		if [ -f "$cconf" ]; then
+			sed -i 's|ACTIVE_CONSOLES=.*|ACTIVE_CONSOLES="/dev/tty[2-6]"|' "$cconf"
+		fi
+	done
+
+	# Configure PAM for turnstile
+	for pam_file in /etc/pam.d/ly /etc/pam.d/ly-autologin; do
+		if [ -f "$pam_file" ]; then
+			if ! grep -q "pam_turnstile.so" "$pam_file"; then
+				echo "session    optional     pam_turnstile.so" >> "$pam_file"
+			fi
+		fi
+	done
+
+	# Enable required system services for dinit
+	mkdir -p /etc/dinit.d/boot.d
+	for srv in elogind turnstiled ly bluetoothd dbus; do
+		if [ -e "/etc/dinit.d/$srv" ]; then
+			ln -sf "/etc/dinit.d/$srv" /etc/dinit.d/boot.d/
+		fi
+	done
+
+	# Ensure user boot directory exists
+	mkdir -p /usr/lib/dinit.d/user/boot.d
+
+	# Install system-wide configs from files/
+	if [ -d /root/files/ly ]; then
+		mkdir -p /etc/ly/custom-sessions
+		cp -f /root/files/ly/config.ini /etc/ly/config.ini 2>/dev/null || true
+		cp -f /root/files/ly/setup.sh /etc/ly/setup.sh 2>/dev/null || true
+		chmod +x /etc/ly/setup.sh 2>/dev/null || true
+		cp -f /root/files/ly/custom-sessions/labwc.desktop /etc/ly/custom-sessions/labwc.desktop 2>/dev/null || true
+	fi
+
+	if [ -d /root/files/turnstile ]; then
+		mkdir -p /etc/turnstile
+		cp -f /root/files/turnstile/turnstiled.conf /etc/turnstile/turnstiled.conf 2>/dev/null || true
+	fi
+
+	# Install user dinit services and environment
+	mkdir -p "$USER_HOME/.config/dinit.d/boot.d"
+	if [ -d /root/files/dinit.d ]; then
+		cp -f /root/files/dinit.d/boot "$USER_HOME/.config/dinit.d/" 2>/dev/null || true
+		cp -f /root/files/dinit.d/environment "$USER_HOME/.config/dinit.d/" 2>/dev/null || true
+		cp -f /root/files/dinit.d/gnome-keyring "$USER_HOME/.config/dinit.d/" 2>/dev/null || true
+		cp -f /root/files/dinit.d/noctalia "$USER_HOME/.config/dinit.d/" 2>/dev/null || true
+		cp -f /root/files/dinit.d/pipewire "$USER_HOME/.config/dinit.d/" 2>/dev/null || true
+		cp -f /root/files/dinit.d/pipewire-pulse "$USER_HOME/.config/dinit.d/" 2>/dev/null || true
+		cp -f /root/files/dinit.d/wayland-ready "$USER_HOME/.config/dinit.d/" 2>/dev/null || true
+		cp -f /root/files/dinit.d/wayland-ready.sh "$USER_HOME/.config/dinit.d/" 2>/dev/null || true
+		chmod +x "$USER_HOME/.config/dinit.d/wayland-ready.sh" 2>/dev/null || true
+		cp -f /root/files/dinit.d/wireplumber "$USER_HOME/.config/dinit.d/" 2>/dev/null || true
+		cp -f /root/files/dinit.d/wlr-randr "$USER_HOME/.config/dinit.d/" 2>/dev/null || true
+
+		for usrv in gnome-keyring noctalia pipewire pipewire-pulse wayland-ready wireplumber wlr-randr; do
+			ln -sf "../$usrv" "$USER_HOME/.config/dinit.d/boot.d/$usrv"
+		done
+
+		sed -i "s|/home/user|$USER_HOME|g" "$USER_HOME/.config/dinit.d/environment" 2>/dev/null || true
+		sed -i "s|/run/user/1000|/run/user/$USER_UID|g" "$USER_HOME/.config/dinit.d/environment" 2>/dev/null || true
+		sed -i "s|/home/user|$USER_HOME|g" "$USER_HOME/.config/dinit.d/gnome-keyring" 2>/dev/null || true
+		sed -i "s|/home/user|$USER_HOME|g" "$USER_HOME/.config/dinit.d/noctalia" 2>/dev/null || true
+		sed -i "s|/home/user|$USER_HOME|g" "$USER_HOME/.config/dinit.d/wayland-ready" 2>/dev/null || true
+	fi
+
+	# Install labwc configuration
+	mkdir -p "$USER_HOME/.config/labwc"
+	if [ -d /root/files/labwc ]; then
+		cp -f /root/files/labwc/* "$USER_HOME/.config/labwc/" 2>/dev/null || true
+		sed -i "s|/home/user|$USER_HOME|g" "$USER_HOME/.config/labwc/rc.xml" 2>/dev/null || true
+		sed -i "s|/home/user|$USER_HOME|g" "$USER_HOME/.config/labwc/environment" 2>/dev/null || true
+	fi
+
+	# Install noctalia configuration
+	mkdir -p "$USER_HOME/.config/noctalia"
+	if [ -d /root/files/noctalia ]; then
+		cp -f /root/files/noctalia/* "$USER_HOME/.config/noctalia/" 2>/dev/null || true
+		sed -i "s|/home/user|$USER_HOME|g" "$USER_HOME/.config/noctalia/config.toml" 2>/dev/null || true
+	fi
+	mkdir -p "$USER_HOME/Pictures/Wallpapers"
+
+	# Install lock-suspend script
+	mkdir -p "$USER_HOME/.local/bin"
+	if [ -f /root/files/lock-suspend ]; then
+		cp -f /root/files/lock-suspend "$USER_HOME/.local/bin/lock-suspend"
+		sed -i "s|/home/user|$USER_HOME|g" "$USER_HOME/.local/bin/lock-suspend" 2>/dev/null || true
+		chmod +x "$USER_HOME/.local/bin/lock-suspend"
+	fi
+
+	# Fix ownership of user files
+	chown -R "$MY_USERNAME:$MY_USERNAME" "$USER_HOME"
+
+	# Build and install yay-bin and noctalia-git as regular user
+	printf "\n==> Installing yay-bin from AUR...\n"
+	su - "$MY_USERNAME" -c '
+		set -e
+		cd /tmp
+		rm -rf yay-bin
+		git clone https://aur.archlinux.org/yay-bin.git
+		cd yay-bin
+		makepkg -si --noconfirm
+		cd /tmp && rm -rf yay-bin
+	' || printf "Warning: failed to build yay-bin automatically.\n"
+
+	printf "\n==> Installing noctalia-git from AUR...\n"
+	su - "$MY_USERNAME" -c '
+		set -e
+		export MAKEFLAGS="-j2"
+		export NINJAFLAGS="-j2"
+		yay -S --noconfirm noctalia-git
+	' || printf "Warning: failed to build noctalia-git. You can install it manually using: yay -S noctalia-git\n"
+
+	# Remove temporary NOPASSWD sudoer
+	rm -f /etc/sudoers.d/99-installer
+fi

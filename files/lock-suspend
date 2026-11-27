@@ -1,0 +1,4 @@
+#!/bin/sh
+# Mute audio and lock+suspend via Noctalia IPC
+wpctl set-mute @DEFAULT_AUDIO_SINK@ 1 2>/dev/null || true
+noctalia msg session lock-and-suspend

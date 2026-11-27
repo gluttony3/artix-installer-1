@@ -1,0 +1,5 @@
+type = process
+command = /usr/bin/gnome-keyring-daemon --foreground --components=secrets,ssh,pkcs11
+depends-on = dbus
+env-file = /home/user/.config/dinit.d/environment
+log-type = buffer

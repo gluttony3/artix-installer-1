@@ -24,6 +24,18 @@ pkgs="base base-devel $MY_INIT elogind-$MY_INIT grub dhcpcd wpa_supplicant connm
 [ "$MY_FS" = "btrfs" ] && pkgs="$pkgs btrfs-progs"
 [ "$ENCRYPTED" = "y" ] && pkgs="$pkgs cryptsetup cryptsetup-$MY_INIT"
 
+if [ "$INSTALL_DESKTOP" = "y" ]; then
+	pkgs="$pkgs turnstile turnstile-dinit elogind elogind-dinit"
+	pkgs="$pkgs labwc wlroots"
+	pkgs="$pkgs pipewire pipewire-pulse wireplumber pipewire-dinit wireplumber-dinit"
+	pkgs="$pkgs xdg-desktop-portal-wlr xdg-desktop-portal-gtk"
+	pkgs="$pkgs grim slurp wlsunset bluez bluez-utils bluez-dinit gnome-keyring"
+	pkgs="$pkgs ly ly-dinit seatd dbus dbus-dinit inotify-tools wlr-randr"
+	pkgs="$pkgs brightnessctl playerctl polkit-gnome gnome-console foot"
+	pkgs="$pkgs ttf-dejavu ttf-cascadia-code-nerd"
+	pkgs="$pkgs artix-archlinux-support git sudo"
+fi
+
 # Partition disk
 if [ "$BOOT_MODE" = "uefi" ]; then
 	# GPT with an EFI system partition

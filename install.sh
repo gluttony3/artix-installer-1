@@ -55,11 +55,27 @@ else
 	printf "Not booted in UEFI mode. Continuing in Legacy BIOS mode.\n"
 fi
 
-# Choose MY_INIT
-until [ "$MY_INIT" = "openrc" ] || [ "$MY_INIT" = "dinit" ]; do
-	printf "Init system (openrc/dinit): " && read -r MY_INIT
-	[ ! "$MY_INIT" ] && MY_INIT="openrc"
+# Graphical Desktop (Labwc + Noctalia + PipeWire + dinit)
+until [ "$INSTALL_DESKTOP" = "y" ] || [ "$INSTALL_DESKTOP" = "n" ]; do
+	printf "Install graphical desktop (Labwc + Noctalia + PipeWire + Ly)? (Y/n): " && read -r INSTALL_DESKTOP
+	[ ! "$INSTALL_DESKTOP" ] && INSTALL_DESKTOP="y"
+	case "$INSTALL_DESKTOP" in
+	[Yy]*) INSTALL_DESKTOP="y" ;;
+	[Nn]*) INSTALL_DESKTOP="n" ;;
+	*) INSTALL_DESKTOP="" ;;
+	esac
 done
+
+if [ "$INSTALL_DESKTOP" = "y" ]; then
+	MY_INIT="dinit"
+	printf "Init system set to dinit (required for Labwc + Noctalia desktop setup).\n"
+else
+	# Choose MY_INIT
+	until [ "$MY_INIT" = "openrc" ] || [ "$MY_INIT" = "dinit" ]; do
+		printf "Init system (dinit/openrc) [dinit]: " && read -r MY_INIT
+		[ ! "$MY_INIT" ] && MY_INIT="dinit"
+	done
+fi
 
 # Choose disk
 until [ -b "$MY_DISK" ]; do
@@ -116,6 +132,37 @@ until [ "$MY_HOSTNAME" ]; do
 done
 
 # Users
+if [ "$INSTALL_DESKTOP" = "y" ]; then
+	until [ "$MY_USERNAME" ]; do
+		printf "Username for desktop user (e.g. artix): " && read -r MY_USERNAME
+		if ! echo "$MY_USERNAME" | grep -Eq '^[a-z_][a-z0-9_-]*$'; then
+			printf "Invalid username. Must start with a lowercase letter or underscore, and contain only a-z, 0-9, -, _\n"
+			MY_USERNAME=""
+		fi
+	done
+	USER_PASSWORD=$(confirm_password "password for user $MY_USERNAME")
+else
+	until [ "$CREATE_USER" = "y" ] || [ "$CREATE_USER" = "n" ]; do
+		printf "Create a regular user? (Y/n): " && read -r CREATE_USER
+		[ ! "$CREATE_USER" ] && CREATE_USER="y"
+		case "$CREATE_USER" in
+		[Yy]*) CREATE_USER="y" ;;
+		[Nn]*) CREATE_USER="n" ;;
+		*) CREATE_USER="" ;;
+		esac
+	done
+	if [ "$CREATE_USER" = "y" ]; then
+		until [ "$MY_USERNAME" ]; do
+			printf "Username: " && read -r MY_USERNAME
+			if ! echo "$MY_USERNAME" | grep -Eq '^[a-z_][a-z0-9_-]*$'; then
+				printf "Invalid username.\n"
+				MY_USERNAME=""
+			fi
+		done
+		USER_PASSWORD=$(confirm_password "password for user $MY_USERNAME")
+	fi
+fi
+
 ROOT_PASSWORD=$(confirm_password "root password")
 
 printf "\nDone with configuration. Installing...\n\n"
@@ -123,14 +170,16 @@ printf "\nDone with configuration. Installing...\n\n"
 # Install
 sudo MY_INIT="$MY_INIT" MY_DISK="$MY_DISK" PART1="$PART1" PART2="$PART2" \
 	SWAP_SIZE="$SWAP_SIZE" MY_FS="$MY_FS" ENCRYPTED="$ENCRYPTED" MY_ROOT="$MY_ROOT" \
-	BOOT_MODE="$BOOT_MODE" CRYPTPASS="$CRYPTPASS" \
+	BOOT_MODE="$BOOT_MODE" CRYPTPASS="$CRYPTPASS" INSTALL_DESKTOP="$INSTALL_DESKTOP" \
 	./src/installer.sh
 
 # Chroot
-sudo cp src/iamchroot.sh /mnt/root/ &&
+sudo cp -r src /mnt/root/ &&
+sudo cp -r files /mnt/root/ &&
 	sudo MY_INIT="$MY_INIT" MY_DISK="$MY_DISK" PART2="$PART2" MY_FS="$MY_FS" ENCRYPTED="$ENCRYPTED" \
 		BOOT_MODE="$BOOT_MODE" \
 		REGION_CITY="$REGION_CITY" MY_HOSTNAME="$MY_HOSTNAME" CRYPTPASS="$CRYPTPASS" \
 		ROOT_PASSWORD="$ROOT_PASSWORD" LANGCODE="$LANGCODE" MY_KEYMAP="$MY_KEYMAP" \
-		artix-chroot /mnt sh -ec './root/iamchroot.sh; rm /root/iamchroot.sh; exit' &&
-	printf '\nYou may now poweroff.\n'
+		INSTALL_DESKTOP="$INSTALL_DESKTOP" MY_USERNAME="$MY_USERNAME" USER_PASSWORD="$USER_PASSWORD" \
+		artix-chroot /mnt sh -ec './root/src/iamchroot.sh; rm -rf /root/src /root/files; exit' &&
+	printf '\nDone! You may now reboot into your new system.\n'

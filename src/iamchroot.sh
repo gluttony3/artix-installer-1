@@ -191,7 +191,7 @@ if [ "$INSTALL_DESKTOP" = "y" ] && [ "$MY_USERNAME" ]; then
 	# Fix ownership of user files
 	chown -R "$MY_USERNAME:$MY_USERNAME" "$USER_HOME"
 
-	# Build and install yay-bin and noctalia-git as regular user
+	# Build and install yay-bin as regular user
 	printf "\n==> Installing yay-bin from AUR...\n"
 	su - "$MY_USERNAME" -c '
 		set -e
@@ -203,13 +203,9 @@ if [ "$INSTALL_DESKTOP" = "y" ] && [ "$MY_USERNAME" ]; then
 		cd /tmp && rm -rf yay-bin
 	' || printf "Warning: failed to build yay-bin automatically.\n"
 
-	printf "\n==> Installing noctalia-git from AUR...\n"
-	su - "$MY_USERNAME" -c '
-		set -e
-		export MAKEFLAGS="-j2"
-		export NINJAFLAGS="-j2"
-		yay -S --noconfirm noctalia-git
-	' || printf "Warning: failed to build noctalia-git. You can install it manually using: yay -S noctalia-git\n"
+	printf "\n==> Installing noctalia from Artix repo (galaxy)...\n"
+	pacman -S --noconfirm noctalia \
+		|| printf "Warning: failed to install noctalia from the Artix repo. You can install it manually using: pacman -S noctalia\n"
 
 	# Remove temporary NOPASSWD sudoer
 	rm -f /etc/sudoers.d/99-installer

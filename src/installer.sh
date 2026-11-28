@@ -26,7 +26,7 @@ pkgs="base base-devel $MY_INIT elogind-$MY_INIT grub dhcpcd wpa_supplicant connm
 
 if [ "$INSTALL_DESKTOP" = "y" ]; then
 	pkgs="$pkgs turnstile turnstile-dinit elogind elogind-dinit"
-	pkgs="$pkgs labwc wlroots"
+	pkgs="$pkgs labwc wlroots0.20"
 	pkgs="$pkgs pipewire pipewire-pulse wireplumber pipewire-dinit wireplumber-dinit"
 	pkgs="$pkgs xdg-desktop-portal-wlr xdg-desktop-portal-gtk"
 	pkgs="$pkgs grim slurp wlsunset bluez bluez-utils bluez-dinit gnome-keyring"

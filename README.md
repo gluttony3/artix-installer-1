@@ -21,7 +21,7 @@ A simple, powerful installer for Artix Linux with support for both UEFI and Lega
   - **Desktop Shell**: **Noctalia v5** (native C++ Wayland desktop shell, bar, app launcher, control center, notifications, and OSD).
   - **Audio**: `PipeWire` + `WirePlumber` + `pipewire-pulse` managed as user services.
   - **Portals**: `xdg-desktop-portal-wlr` and `xdg-desktop-portal-gtk`.
-  - **AUR Integration**: Automatically sets up `yay-bin`; the desktop shell `noctalia` is installed from the Artix `galaxy` repository.
+  - **AUR Integration**: Automatically sets up `yay-bin`; the desktop shell `noctalia-git` is built from the AUR with RAM-aware build parallelism (about one job per 2 GB, `MAKEFLAGS` + an explicit `-j` for meson/ninja, optional `zram` swap and `mold` linker), falling back to a manual `yay -S noctalia-git` hint on failure.
   - **Pre-configured Keybinds & IPC**: Audio volume/mute, media control, app launcher, session menu, night light, screenshots, and lock/suspend.
 
 ---

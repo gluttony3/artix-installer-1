@@ -203,9 +203,70 @@ if [ "$INSTALL_DESKTOP" = "y" ] && [ "$MY_USERNAME" ]; then
 		cd /tmp && rm -rf yay-bin
 	' || printf "Warning: failed to build yay-bin automatically.\n"
 
-	printf "\n==> Installing noctalia from Artix repo (galaxy)...\n"
-	pacman -S --noconfirm noctalia \
-		|| printf "Warning: failed to install noctalia from the Artix repo. You can install it manually using: pacman -S noctalia\n"
+	# Build parallelism from available RAM: roughly one job per 2 GB, so
+	# meson/ninja cannot OOM-kill the build on small machines.
+	mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)
+	case "$mem_kb" in ''|*[!0-9]*) mem_kb=2048 ;; esac
+	# mem_kb is in kB; 1 GB = 1048576 kB, so one job per 2 GB = / 2097152.
+	jobs=$((mem_kb / 2097152))
+	if [ "$jobs" -lt 1 ]; then
+		jobs=1
+	fi
+	nproc_jobs=$(nproc 2>/dev/null)
+	case "$nproc_jobs" in ''|*[!0-9]*) nproc_jobs=1 ;; esac
+	if [ "$jobs" -gt "$nproc_jobs" ]; then
+		jobs=$nproc_jobs
+	fi
+
+	# Best-effort zram swap for the build; never fatal if unavailable.
+	if command -v zramctl >/dev/null 2>&1; then
+		modprobe zram 2>/dev/null || true
+		zdev=$(zramctl --find --size 1G 2>/dev/null || true)
+		if [ -n "$zdev" ]; then
+			mkswap "$zdev" >/dev/null 2>&1 || true
+			swapon "$zdev" 2>/dev/null || true
+		fi
+	fi
+
+	# mold links with far lower peak memory than GNU ld.
+	if ! command -v mold >/dev/null 2>&1; then
+		pacman -S --noconfirm --needed mold >/dev/null 2>&1 || true
+	fi
+
+	printf "\n==> Installing noctalia-git from AUR (jobs=%s)...\n" "$jobs"
+	cat > /tmp/build-noctalia.sh <<'EOF'
+#!/bin/sh
+set -e
+jobs="$1"
+cd /tmp
+rm -rf noctalia-git
+git clone https://aur.archlinux.org/noctalia-git.git
+cd noctalia-git
+
+export MAKEFLAGS="-j${jobs}"
+
+# meson/ninja ignores MAKEFLAGS, so pass the job count explicitly.
+sed -i "s|meson compile -C build-release|meson compile -C build-release -j${jobs}|" PKGBUILD
+
+# makepkg resets LDFLAGS from makepkg.conf, so pass an extended copy of it
+# instead of exporting LDFLAGS here (that would be silently discarded).
+extra=
+if command -v mold >/dev/null 2>&1 && [ -r /etc/makepkg.conf ]; then
+	cp /etc/makepkg.conf /tmp/makepkg-mold.conf
+	printf '\nLDFLAGS="$LDFLAGS -fuse-ld=mold"\n' >>/tmp/makepkg-mold.conf
+	extra="--config /tmp/makepkg-mold.conf"
+fi
+
+makepkg -si --noconfirm $extra
+cd /tmp
+rm -rf noctalia-git
+EOF
+	chmod 755 /tmp/build-noctalia.sh
+	if ! su - "$MY_USERNAME" -c "/tmp/build-noctalia.sh $jobs"; then
+		printf "Warning: failed to build noctalia-git from the AUR.\n"
+		printf "You can build it manually: yay -S noctalia-git\n"
+	fi
+	rm -f /tmp/build-noctalia.sh /tmp/makepkg-mold.conf
 
 	# Remove temporary NOPASSWD sudoer
 	rm -f /etc/sudoers.d/99-installer

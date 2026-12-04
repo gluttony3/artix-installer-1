@@ -305,10 +305,35 @@ EOF
 		' || printf "Warning: failed to build nwg-displays; fetch the Arch PKGBUILD and run makepkg -si.\n"
 	fi
 
-	# swaysettings-git (GUI for sway settings) from AUR
+	# swaysettings-git (GUI for sway settings) from AUR.
+	# Artix has no systemd: meson.build's dependency('systemd') fails even
+	# though it only locates the systemd user unit dir and services/
+	# meson.build already falls back when the dependency is missing. Patch
+	# the PKGBUILD to make it optional instead of dropping the package.
 	printf "\n==> Installing swaysettings-git from AUR...\n"
-	su - "$MY_USERNAME" -c 'yay -S --noconfirm swaysettings-git' ||
+	printf "s/dep_systemd = dependency('systemd')/dep_systemd = dependency('systemd', required: false)/\n" \
+		>/tmp/fix-systemd.sed
+	cat >/tmp/build-swaysettings.sh <<'BUILDSWAY'
+#!/bin/bash
+set -e
+cd /tmp
+rm -rf swaysettings-git
+yay -G swaysettings-git
+cd swaysettings-git
+# Patch inside build(): prepare() may run "git pull" and undo the change.
+if grep -q 'arch-meson build' PKGBUILD; then
+	sed -i '/arch-meson build/i\  sed -i -f /tmp/fix-systemd.sed meson.build' PKGBUILD
+else
+	printf 'Warning: swaysettings-git PKGBUILD changed; build may fail.\n'
+fi
+makepkg -si --noconfirm
+cd /tmp
+rm -rf swaysettings-git
+BUILDSWAY
+	chmod +x /tmp/build-swaysettings.sh
+	su - "$MY_USERNAME" -c /tmp/build-swaysettings.sh ||
 		printf "Warning: failed to build swaysettings-git; run: yay -S swaysettings-git\n"
+	rm -f /tmp/build-swaysettings.sh /tmp/fix-systemd.sed
 
 	# Final doas configuration: wheel group, password required
 	printf 'permit keepenv :wheel\n' >/etc/doas.conf

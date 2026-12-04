@@ -19,21 +19,54 @@
 # You should have received a copy of the GNU General Public License
 # along with artix-installer. If not, see <https://www.gnu.org/licenses/>.
 
-pkgs="base base-devel $MY_INIT elogind-$MY_INIT grub dhcpcd wpa_supplicant connman-$MY_INIT"
+pkgs="base base-devel $MY_INIT elogind-$MY_INIT grub networkmanager networkmanager-$MY_INIT"
 [ "$BOOT_MODE" = "uefi" ] && pkgs="$pkgs efibootmgr"
 [ "$MY_FS" = "btrfs" ] && pkgs="$pkgs btrfs-progs"
 [ "$ENCRYPTED" = "y" ] && pkgs="$pkgs cryptsetup cryptsetup-$MY_INIT"
 
 if [ "$INSTALL_DESKTOP" = "y" ]; then
+	# Session / compositor
 	pkgs="$pkgs turnstile turnstile-dinit elogind elogind-dinit"
-	pkgs="$pkgs labwc wlroots0.20"
+	pkgs="$pkgs sway xorg-xwayland foot wl-clipboard noctalia"
 	pkgs="$pkgs pipewire pipewire-pulse wireplumber pipewire-dinit wireplumber-dinit"
 	pkgs="$pkgs xdg-desktop-portal-wlr xdg-desktop-portal-gtk"
-	pkgs="$pkgs grim slurp wlsunset bluez bluez-utils bluez-dinit gnome-keyring"
-	pkgs="$pkgs ly ly-dinit seatd dbus dbus-dinit inotify-tools wlr-randr"
-	pkgs="$pkgs brightnessctl playerctl polkit-gnome gnome-console foot"
-	pkgs="$pkgs ttf-dejavu ttf-cascadia-code-nerd"
-	pkgs="$pkgs artix-archlinux-support git sudo"
+	pkgs="$pkgs dbus dbus-dinit dbus-dinit-user"
+
+	# Hardware / power
+	pkgs="$pkgs bluez bluez-utils bluez-dinit brightnessctl playerctl"
+	pkgs="$pkgs mesa"
+	case "$GPU" in
+	amd)
+		pkgs="$pkgs vulkan-radeon"
+		;;
+	intel)
+		pkgs="$pkgs vulkan-intel intel-media-driver"
+		;;
+	amd-intel)
+		pkgs="$pkgs vulkan-radeon vulkan-intel intel-media-driver"
+		;;
+	nvidia)
+		if [ "$NVIDIA_MOD" = "closed" ]; then
+			pkgs="$pkgs nvidia-580xx-dkms nvidia-580xx-utils egl-wayland"
+		else
+			pkgs="$pkgs nvidia-open-dkms nvidia-utils egl-wayland"
+		fi
+		;;
+	esac
+
+	# Desktop shell / GUI tools
+	pkgs="$pkgs polkit polkit-gnome gnome-keyring grim slurp"
+	pkgs="$pkgs pavucontrol network-manager-applet nm-connection-editor"
+	pkgs="$pkgs thunar thunar-volman thunar-archive-plugin file-roller gvfs"
+	pkgs="$pkgs imv mousepad firefox nwg-look qt5ct qt6ct"
+
+	# System tweaks / services from the optimization guide
+	pkgs="$pkgs ananicy ananicy-dinit colord colord-dinit backlight-dinit"
+	pkgs="$pkgs profile-sync-daemon rsync"
+
+	# Base tools: doas instead of sudo, SSH for remote access, AUR support
+	pkgs="$pkgs artix-archlinux-support git curl opendoas openssh openssh-dinit"
+	pkgs="$pkgs ttf-dejavu ttf-jetbrains-mono-nerd noto-fonts-emoji"
 fi
 
 # Partition disk

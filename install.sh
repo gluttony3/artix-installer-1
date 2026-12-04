@@ -55,9 +55,9 @@ else
 	printf "Not booted in UEFI mode. Continuing in Legacy BIOS mode.\n"
 fi
 
-# Graphical Desktop (Labwc + Noctalia + PipeWire + dinit)
+# Graphical Desktop (Sway + Noctalia + PipeWire + dinit)
 until [ "$INSTALL_DESKTOP" = "y" ] || [ "$INSTALL_DESKTOP" = "n" ]; do
-	printf "Install graphical desktop (Labwc + Noctalia + PipeWire + Ly)? (Y/n): " && read -r INSTALL_DESKTOP
+	printf "Install graphical desktop (Sway + Noctalia + PipeWire, no display manager)? (Y/n): " && read -r INSTALL_DESKTOP
 	[ ! "$INSTALL_DESKTOP" ] && INSTALL_DESKTOP="y"
 	case "$INSTALL_DESKTOP" in
 	[Yy]*) INSTALL_DESKTOP="y" ;;
@@ -68,7 +68,26 @@ done
 
 if [ "$INSTALL_DESKTOP" = "y" ]; then
 	MY_INIT="dinit"
-	printf "Init system set to dinit (required for Labwc + Noctalia desktop setup).\n"
+	printf "Init system set to dinit (required for Sway + Noctalia desktop setup).\n"
+
+	# GPU drivers
+	until [ "$GPU" ]; do
+		printf "\nGPU drivers (amd/intel/amd-intel/nvidia/none): " && read -r GPU
+		case "$GPU" in
+		amd | intel | amd-intel | nvidia | none) ;;
+		*) GPU="" ;;
+		esac
+	done
+	if [ "$GPU" = "nvidia" ]; then
+		until [ "$NVIDIA_MOD" ]; do
+			printf "NVIDIA kernel modules: open (Turing+/GTX 16xx+, nvidia-open-dkms) or closed (all GPUs, nvidia-580xx-dkms) [open]: " && read -r NVIDIA_MOD
+			[ ! "$NVIDIA_MOD" ] && NVIDIA_MOD="open"
+			case "$NVIDIA_MOD" in
+			open | closed) ;;
+			*) NVIDIA_MOD="" ;;
+			esac
+		done
+	fi
 else
 	# Choose MY_INIT
 	until [ "$MY_INIT" = "openrc" ] || [ "$MY_INIT" = "dinit" ]; do
@@ -171,6 +190,7 @@ printf "\nDone with configuration. Installing...\n\n"
 sudo MY_INIT="$MY_INIT" MY_DISK="$MY_DISK" PART1="$PART1" PART2="$PART2" \
 	SWAP_SIZE="$SWAP_SIZE" MY_FS="$MY_FS" ENCRYPTED="$ENCRYPTED" MY_ROOT="$MY_ROOT" \
 	BOOT_MODE="$BOOT_MODE" CRYPTPASS="$CRYPTPASS" INSTALL_DESKTOP="$INSTALL_DESKTOP" \
+	GPU="$GPU" NVIDIA_MOD="$NVIDIA_MOD" \
 	./src/installer.sh
 
 # Chroot
@@ -181,5 +201,6 @@ sudo cp -r files /mnt/root/ &&
 		REGION_CITY="$REGION_CITY" MY_HOSTNAME="$MY_HOSTNAME" CRYPTPASS="$CRYPTPASS" \
 		ROOT_PASSWORD="$ROOT_PASSWORD" LANGCODE="$LANGCODE" MY_KEYMAP="$MY_KEYMAP" \
 		INSTALL_DESKTOP="$INSTALL_DESKTOP" MY_USERNAME="$MY_USERNAME" USER_PASSWORD="$USER_PASSWORD" \
+		GPU="$GPU" NVIDIA_MOD="$NVIDIA_MOD" \
 		artix-chroot /mnt sh -ec './root/src/iamchroot.sh; rm -rf /root/src /root/files; exit' &&
 	printf '\nDone! You may now reboot into your new system.\n'

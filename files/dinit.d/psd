@@ -1,0 +1,9 @@
+# profile-sync-daemon user service.
+# `startup` is a oneshot command (sets up tmpfs overlays and exits),
+# so the wrapper below keeps the service alive, resyncs hourly and
+# unsyncs cleanly when dinit stops the service.
+type = process
+command = /home/user/.config/dinit.d/psd.sh
+log-type = buffer
+restart = on-failure
+smooth-recovery = true

@@ -19,7 +19,63 @@
 # You should have received a copy of the GNU General Public License
 # along with artix-installer. If not, see <https://www.gnu.org/licenses/>.
 
-pkgs="base base-devel $MY_INIT elogind-$MY_INIT grub networkmanager networkmanager-$MY_INIT"
+pkgs="base base-devel aria2 $MY_INIT elogind-$MY_INIT grub networkmanager networkmanager-$MY_INIT"
+
+# --- Weak-connection resilience (live ISO side) -------------------------
+# Fast DNS on the live system (only if not a symlink managed by NM)
+if [ -f /etc/resolv.conf ] && [ ! -L /etc/resolv.conf ]; then
+	grep -q '1.1.1.1' /etc/resolv.conf ||
+		printf '\nnameserver 1.1.1.1\nnameserver 8.8.8.8\n' >>/etc/resolv.conf
+fi
+
+# pacman: never abort on slow downloads, download packages one by one
+pacman_opt() { # $1=key $2=full line
+	if grep -q "^#$1" /etc/pacman.conf; then
+		sed -i "s|^#$1.*|$2|" /etc/pacman.conf
+	elif grep -q "^$1" /etc/pacman.conf; then
+		sed -i "s|^$1.*|$2|" /etc/pacman.conf
+	else
+		sed -i "/^\[options\]/a $2" /etc/pacman.conf
+	fi
+}
+pacman_opt DisableDownloadTimeout 'DisableDownloadTimeout'
+pacman_opt ParallelDownloads 'ParallelDownloads = 1'
+
+# aria2 XferCommand: resumable downloads with retries
+pacman -S --noconfirm aria2 >/dev/null 2>&1 || true
+if command -v aria2c >/dev/null 2>&1; then
+	pacman_opt XferCommand 'XferCommand = /usr/bin/aria2c --allow-overwrite=true --continue=true --file-allocation=none --log-level=error --max-tries=10 --retry-wait=3 --max-connection-per-server=2 --max-file-not-found=5 --min-split-size=5M --no-conf --remote-time=true --summary-interval=60 --timeout=30 --dir=/ --out %o %u'
+fi
+
+# Nearest mirrors first, then rank the candidate list by response time
+cp -f /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.iso
+{
+	printf 'Server = https://mirror2.artixlinux.org/$repo/os/$arch\n'
+	printf 'Server = https://mirror3.artixlinux.org/repos/$repo/os/$arch\n'
+	printf 'Server = https://ftp.sh.cvut.cz/artix-linux/$repo/os/$arch\n'
+	printf 'Server = https://artix.sakamoto.pl/$repo/os/$arch\n'
+	printf 'Server = https://mirror.netcologne.de/artix-linux/$repo/os/$arch\n'
+	printf 'Server = https://ftp.halifax.rwth-aachen.de/artixlinux/$repo/os/$arch\n'
+	# already-active servers from the ISO list only (no mass-uncomment:
+	# rankmirrors would test every mirror and stall on a slow link)
+	grep '^Server' /etc/pacman.d/mirrorlist.iso || true
+} >/etc/pacman.d/mirrorlist
+if command -v rankmirrors >/dev/null 2>&1; then
+	timeout 90 rankmirrors -n 5 /etc/pacman.d/mirrorlist >/tmp/ml 2>/dev/null &&
+		grep -q '^Server' /tmp/ml && mv /tmp/ml /etc/pacman.d/mirrorlist
+fi
+
+# basestrap resumes from /mnt cache, so retries are cheap
+retry() {
+	n=0
+	until "$@"; do
+		n=$((n + 1))
+		[ "$n" -ge 3 ] && return 1
+		printf 'Command failed (attempt %d/3), retrying in 5s: %s\n' "$n" "$*"
+		sleep 5
+	done
+}
+# -------------------------------------------------------------------------
 [ "$BOOT_MODE" = "uefi" ] && pkgs="$pkgs efibootmgr"
 [ "$MY_FS" = "btrfs" ] && pkgs="$pkgs btrfs-progs"
 [ "$ENCRYPTED" = "y" ] && pkgs="$pkgs cryptsetup cryptsetup-$MY_INIT"
@@ -138,6 +194,6 @@ for pkg in $pkgs; do
 done
 
 # Install base system and kernel
-basestrap /mnt "$@"
-basestrap /mnt linux linux-firmware linux-headers mkinitcpio
+retry basestrap /mnt "$@"
+retry basestrap /mnt linux linux-firmware linux-headers mkinitcpio
 fstabgen -U /mnt >/mnt/etc/fstab

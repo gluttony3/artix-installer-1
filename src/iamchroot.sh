@@ -40,6 +40,28 @@ if ! grep -q '^\[universe\]' /etc/pacman.conf; then
 	pacman -Sy --noconfirm
 fi
 
+# Weak-connection resilience on the target: no download timeout, one
+# package at a time, aria2 XferCommand (resumable, retries)
+pacman_opt() { # $1=key $2=full line
+	if grep -q "^#$1" /etc/pacman.conf; then
+		sed -i "s|^#$1.*|$2|" /etc/pacman.conf
+	elif grep -q "^$1" /etc/pacman.conf; then
+		sed -i "s|^$1.*|$2|" /etc/pacman.conf
+	else
+		sed -i "/^\[options\]/a $2" /etc/pacman.conf
+	fi
+}
+pacman_opt DisableDownloadTimeout 'DisableDownloadTimeout'
+pacman_opt ParallelDownloads 'ParallelDownloads = 1'
+if command -v aria2c >/dev/null 2>&1; then
+	pacman_opt XferCommand 'XferCommand = /usr/bin/aria2c --allow-overwrite=true --continue=true --file-allocation=none --log-level=error --max-tries=10 --retry-wait=3 --max-connection-per-server=2 --max-file-not-found=5 --min-split-size=5M --no-conf --remote-time=true --summary-interval=60 --timeout=30 --dir=/ --out %o %u'
+fi
+
+# Fast public DNS (NM on the target would overwrite resolv.conf, so pin it)
+mkdir -p /etc/NetworkManager/conf.d
+printf '[main]\ndns=none\n' >/etc/NetworkManager/conf.d/90-dns-none.conf
+printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' >/etc/resolv.conf
+
 # fstab: mount with noatime, disable fsck (dump/pass = 0), tmpfs on /tmp
 if [ -f /etc/fstab ]; then
 	awk 'BEGIN { OFS = "\t" }

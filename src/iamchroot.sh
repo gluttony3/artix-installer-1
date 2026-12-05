@@ -333,6 +333,8 @@ EOF
 	# meson.build already falls back when the dependency is missing. Patch
 	# the PKGBUILD to make it optional instead of dropping the package.
 	printf "\n==> Installing swaysettings-git from AUR...\n"
+	# sassc is required by data/style but missing from the AUR makedepends
+	pacman -S --noconfirm sassc || true
 	printf "s/dep_systemd = dependency('systemd')/dep_systemd = dependency('systemd', required: false)/\n" \
 		>/tmp/fix-systemd.sed
 	cat >/tmp/build-swaysettings.sh <<'BUILDSWAY'
